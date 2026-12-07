@@ -43,6 +43,10 @@ const (
 	maxWorkflows                  = 50
 	repoSelectorExcludeDepthLimit = 3
 
+	// dockerPrefix marks a "uses" value that runs a container image directly
+	// instead of an Action stored in a repo.
+	dockerPrefix = "docker://"
+
 	// Rule methods.
 	ruleMethodRequire = "require"
 	ruleMethodAllow   = "allow"
@@ -131,7 +135,9 @@ type RepoSelector struct {
 
 // ActionSelector specifies a selection of Actions.
 type ActionSelector struct {
-	// Name is the Action name in glob format
+	// Name is the Action name in glob format.
+	// A step that runs a container image directly is named with its
+	// "docker://" reference, eg. "docker://ghcr.io/org/image".
 	Name string `json:"name"`
 
 	// Version is a semver condition or commit ref
@@ -743,6 +749,28 @@ func indexWorkflowActions(wfs []*workflowMetadata, owner, repo string) []*action
 	return actions
 }
 
+// parseUses splits a step's "uses" value into the name and version used to
+// match ActionSelectors. An Action is written "owner/repo@ref". A container
+// image is written "docker://image", with an optional ":tag" or "@digest",
+// and no tag means "latest". Only a colon after the last slash separates a
+// tag, since an earlier one is a registry port.
+func parseUses(uses string) (name, version string, ok bool) {
+	ref, isImage := strings.CutPrefix(uses, dockerPrefix)
+	if !isImage {
+		if name, version, ok = strings.Cut(uses, "@"); !ok {
+			return "", "", false
+		}
+		return name, version, true
+	}
+	if image, digest, found := strings.Cut(ref, "@"); found {
+		return dockerPrefix + image, digest, true
+	}
+	if i := strings.LastIndex(ref, ":"); i > strings.LastIndex(ref, "/") {
+		return dockerPrefix + ref[:i], ref[i+1:], true
+	}
+	return uses, "latest", true
+}
+
 func workflowActions(wf *workflowMetadata, owner, repo string) []*actionMetadata {
 	var actions []*actionMetadata
 	for _, j := range wf.workflow.Jobs {
@@ -761,8 +789,8 @@ func workflowActions(wf *workflowMetadata, owner, repo string) []*actionMetadata
 				// Missing uses in step
 				continue
 			}
-			sm := strings.SplitN(actionStep.Uses.Value, "@", 2)
-			if len(sm) != 2 {
+			name, version, ok := parseUses(actionStep.Uses.Value)
+			if !ok {
 				// Ignore invalid Action
 				log.Warn().
 					Str("org", owner).
@@ -772,8 +800,6 @@ func workflowActions(wf *workflowMetadata, owner, repo string) []*actionMetadata
 					Msg("Ignoring invalid action")
 				continue
 			}
-			name := sm[0]
-			version := sm[1]
 			actions = append(actions, &actionMetadata{
 				name:             name,
 				version:          version,

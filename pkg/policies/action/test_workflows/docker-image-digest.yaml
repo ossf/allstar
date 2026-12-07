@@ -1,0 +1,9 @@
+name: "Test Workflow"
+on: [push, pull_request]
+
+jobs:
+  validation:
+    name: "Build"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker://ghcr.io/ossf/test-image@sha256:1f3dd6d52f0d4c3d1ba5d1b8b2a85c0d0e2d8b8d9c0ab3b7a0e41a4f9c1d2e3f
