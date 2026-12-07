@@ -230,6 +230,62 @@ func TestCheck(t *testing.T) {
 			ExpectPass: false,
 		},
 		{
+			Name: "Deny container image, pinned by digest",
+			Org: OrgConfig{
+				Action: "issue",
+				Groups: []*RuleGroup{
+					{
+						Rules: []*Rule{
+							{
+								Name:   "Deny images",
+								Method: "deny",
+								Actions: []*ActionSelector{
+									{
+										Name: "docker://*",
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			Workflows: []testingWorkflowMetadata{
+				{
+					File: "docker-image-digest.yaml",
+				},
+			},
+			ExpectPass:    false,
+			ExpectMessage: []string{"denied by deny rule \"Deny images\""},
+		},
+		{
+			Name: "Deny container image, tagged",
+			Org: OrgConfig{
+				Action: "issue",
+				Groups: []*RuleGroup{
+					{
+						Rules: []*Rule{
+							{
+								Name:   "Deny images",
+								Method: "deny",
+								Actions: []*ActionSelector{
+									{
+										Name: "docker://*",
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+			Workflows: []testingWorkflowMetadata{
+				{
+					File: "docker-image-tag.yaml",
+				},
+			},
+			ExpectPass:    false,
+			ExpectMessage: []string{"denied by deny rule \"Deny images\""},
+		},
+		{
 			Name: "Deny some, repo match",
 			Org: OrgConfig{
 				Action: "issue",
@@ -1508,6 +1564,54 @@ func TestActionSelectorVersionMatching(t *testing.T) {
 			if match != tt.wantMatch || !name || version != tt.wantVersion {
 				t.Errorf("match = %t, name = %t, version = %t; want %t, true, %t",
 					match, name, version, tt.wantMatch, tt.wantVersion)
+			}
+		})
+	}
+}
+
+func TestParseUses(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name        string
+		uses        string
+		wantName    string
+		wantVersion string
+		wantOK      bool
+	}{
+		{name: "action", uses: "actions/checkout@v4", wantName: "actions/checkout", wantVersion: "v4", wantOK: true},
+		{
+			name: "action subdirectory", uses: "ossf/repo/action@main",
+			wantName: "ossf/repo/action", wantVersion: "main", wantOK: true,
+		},
+		{name: "local action", uses: "./.github/actions/build"},
+		{
+			name: "image with tag", uses: "docker://ghcr.io/ossf/image:1.0.0",
+			wantName: "docker://ghcr.io/ossf/image", wantVersion: "1.0.0", wantOK: true,
+		},
+		{
+			name: "image with digest", uses: "docker://ghcr.io/ossf/image@sha256:abc",
+			wantName: "docker://ghcr.io/ossf/image", wantVersion: "sha256:abc", wantOK: true,
+		},
+		{
+			name: "image without tag", uses: "docker://alpine",
+			wantName: "docker://alpine", wantVersion: "latest", wantOK: true,
+		},
+		{
+			name: "registry port is not a tag", uses: "docker://localhost:5000/ossf/image",
+			wantName: "docker://localhost:5000/ossf/image", wantVersion: "latest", wantOK: true,
+		},
+		{
+			name: "registry port with tag", uses: "docker://localhost:5000/ossf/image:1.0.0",
+			wantName: "docker://localhost:5000/ossf/image", wantVersion: "1.0.0", wantOK: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			name, version, ok := parseUses(tt.uses)
+			if name != tt.wantName || version != tt.wantVersion || ok != tt.wantOK {
+				t.Errorf("parseUses(%q) = (%q, %q, %t); want (%q, %q, %t)",
+					tt.uses, name, version, ok, tt.wantName, tt.wantVersion, tt.wantOK)
 			}
 		})
 	}
