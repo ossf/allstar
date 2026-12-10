@@ -337,8 +337,10 @@ func runPoliciesReal(ctx context.Context, c *github.Client, owner, repo string, 
 				found = p
 			}
 		}
-		ps = make([]policydef.Policy, 1)
-		ps[0] = found
+		if found == nil {
+			return nil, fmt.Errorf("unknown policy %q", specificPolicyArg)
+		}
+		ps = []policydef.Policy{found}
 	}
 
 	defer scorecard.Close(fmt.Sprintf("%s/%s", owner, repo))
