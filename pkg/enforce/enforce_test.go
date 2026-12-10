@@ -844,3 +844,20 @@ func TestEnforceAllContinuesAfterListingError(t *testing.T) {
 		})
 	}
 }
+
+//nolint:paralleltest // Replaces the package-level policy mock.
+func TestRunPoliciesUnknownPolicy(t *testing.T) {
+	oldPolicies := policiesGetPolicies
+	t.Cleanup(func() { policiesGetPolicies = oldPolicies })
+	policiesGetPolicies = func() []policydef.Policy {
+		return []policydef.Policy{pol{}}
+	}
+
+	results, err := runPoliciesReal(context.Background(), nil, "owner", "repo", true, "unknown")
+	if err == nil || !strings.Contains(err.Error(), "unknown policy") {
+		t.Fatalf("Expected unknown policy error, got %v", err)
+	}
+	if results != nil {
+		t.Errorf("Expected nil results, got %v", results)
+	}
+}
