@@ -341,6 +341,15 @@ for correcting settings.
 
 The `fix` action will change the branch protection settings to be in compliance with the specified policy configuration.
 
+Each time the policy runs on a repository, Allstar logs a `Branch protection
+configuration` entry at the info level. Its `configSources` field lists the
+repo-level configurations that changed the org-level settings (`orgRepoLevel`
+for the repository's directory in the org's `.allstar` repository, `repoLevel`
+for the repository's own `.allstar` directory) and which settings each one
+sets. Settings that were not applied because "repo override" is disabled are
+listed under `ignored`. Its `finalConfig` field shows the configuration that
+the check used.
+
 ### Binary Artifacts
 
 This policy's config file is named `binary_artifacts.yaml`, and the [config
