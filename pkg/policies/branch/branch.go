@@ -151,19 +151,22 @@ type statusCheckHash struct {
 	appID   int64
 }
 
+// mergedConfig is the effective configuration after the org, org-repo and
+// repo levels are merged. The JSON names match the config file keys, so the
+// logged configuration reads like a config file.
 type mergedConfig struct {
-	Action                  string
-	EnforceDefault          bool
-	EnforceBranches         []string
-	RequireApproval         bool
-	RequireCodeOwnerReviews bool
-	ApprovalCount           int
-	DismissStale            bool
-	BlockForce              bool
-	EnforceOnAdmins         bool
-	RequireUpToDateBranch   bool
-	RequireStatusChecks     []StatusCheck
-	RequireSignedCommits    bool
+	Action                  string        `json:"action"`
+	EnforceDefault          bool          `json:"enforceDefault"`
+	EnforceBranches         []string      `json:"enforceBranches"`
+	RequireApproval         bool          `json:"requireApproval"`
+	RequireCodeOwnerReviews bool          `json:"requireCodeOwnerReviews"`
+	ApprovalCount           int           `json:"approvalCount"`
+	DismissStale            bool          `json:"dismissStale"`
+	BlockForce              bool          `json:"blockForce"`
+	EnforceOnAdmins         bool          `json:"enforceOnAdmins"`
+	RequireUpToDateBranch   bool          `json:"requireUpToDateBranch"`
+	RequireStatusChecks     []StatusCheck `json:"requireStatusChecks"`
+	RequireSignedCommits    bool          `json:"requireSignedCommits"`
 }
 
 type details struct {
@@ -242,6 +245,7 @@ func check(ctx context.Context, rep repositories, c *github.Client, owner,
 		Msg("Check repo enabled")
 
 	mc := mergeConfig(oc, orc, rc, repo)
+	logConfig(owner, repo, oc, orc, rc, mc)
 
 	r, _, err := rep.Get(ctx, owner, repo)
 	if err != nil {
@@ -352,6 +356,7 @@ func fix(ctx context.Context, rep repositories, c *github.Client,
 		return nil
 	}
 	mc := mergeConfig(oc, orc, rc, repo)
+	logConfig(owner, repo, oc, orc, rc, mc)
 
 	r, _, err := rep.Get(ctx, owner, repo)
 	if err != nil {
@@ -556,6 +561,98 @@ func mergeInRepoConfig(mc *mergedConfig, rc *RepoConfig, repo string) *mergedCon
 		mc.RequireSignedCommits = *rc.RequireSignedCommits
 	}
 	return mc
+}
+
+// repoConfigSettings returns the config file keys that rc sets, in the order
+// mergeInRepoConfig applies them. enforceBranches is listed when rc adds
+// branches, although it extends the org-level list instead of replacing it.
+func repoConfigSettings(rc *RepoConfig) []string {
+	var keys []string
+	if rc.Action != nil {
+		keys = append(keys, "action")
+	}
+	if rc.EnforceDefault != nil {
+		keys = append(keys, "enforceDefault")
+	}
+	if len(rc.EnforceBranches) > 0 {
+		keys = append(keys, "enforceBranches")
+	}
+	if rc.RequireApproval != nil {
+		keys = append(keys, "requireApproval")
+	}
+	if rc.RequireCodeOwnerReviews != nil {
+		keys = append(keys, "requireCodeOwnerReviews")
+	}
+	if rc.ApprovalCount != nil {
+		keys = append(keys, "approvalCount")
+	}
+	if rc.DismissStale != nil {
+		keys = append(keys, "dismissStale")
+	}
+	if rc.BlockForce != nil {
+		keys = append(keys, "blockForce")
+	}
+	if rc.EnforceOnAdmins != nil {
+		keys = append(keys, "enforceOnAdmins")
+	}
+	if rc.RequireUpToDateBranch != nil {
+		keys = append(keys, "requireUpToDateBranch")
+	}
+	if rc.RequireStatusChecks != nil {
+		keys = append(keys, "requireStatusChecks")
+	}
+	if rc.RequireSignedCommits != nil {
+		keys = append(keys, "requireSignedCommits")
+	}
+	return keys
+}
+
+// configSource is one config level that set at least one branch protection
+// setting for a repository.
+type configSource struct {
+	// Level is orgRepoLevel or repoLevel, as in the config error logs.
+	Level string `json:"level"`
+	// Settings lists the config file keys the level sets.
+	Settings []string `json:"settings"`
+	// Ignored lists the keys that were not applied because the org-level
+	// config sets optConfig.disableRepoOverride. enforceBranches is always
+	// applied, so it is never listed here.
+	Ignored []string `json:"ignored,omitempty"`
+}
+
+// configSources reports which levels below the org level changed the
+// configuration, so that an org admin can see where org-wide settings are
+// overridden. The org level, with its defaults, is always the starting point
+// and is not listed.
+func configSources(oc *OrgConfig, orc, rc *RepoConfig) []configSource {
+	var sources []configSource
+	if keys := repoConfigSettings(orc); len(keys) > 0 {
+		sources = append(sources, configSource{Level: "orgRepoLevel", Settings: keys})
+	}
+	if keys := repoConfigSettings(rc); len(keys) > 0 {
+		src := configSource{Level: "repoLevel", Settings: keys}
+		if oc.OptConfig.DisableRepoOverride {
+			for _, k := range keys {
+				if k != "enforceBranches" {
+					src.Ignored = append(src.Ignored, k)
+				}
+			}
+		}
+		sources = append(sources, src)
+	}
+	return sources
+}
+
+// logConfig logs where the branch protection configuration for a repository
+// came from and the configuration that results.
+func logConfig(owner, repo string, oc *OrgConfig, orc, rc *RepoConfig, mc *mergedConfig) {
+	log.Info().
+		Str("org", owner).
+		Str("repo", repo).
+		Str("area", polName).
+		Interface("configSources", configSources(oc, orc, rc)).
+		Interface("finalConfig", mc).
+		Msg("Branch protection configuration")
 }
 
 func makeSCLookupTable(prrsc []*github.RequiredStatusCheck) map[statusCheckHash]struct{} {
