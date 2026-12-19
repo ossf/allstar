@@ -57,8 +57,9 @@ If you don't see the Settings tab you probably don't have administrative access.
 
 OR
 
-* Exempt the user by adding an exemption to your organization-level Outside Collaborators ` +
-	`configuration file.
+* Exempt the user by adding an exemption to your organization-level or repository-level ` +
+	`Outside Collaborators configuration file. Repository-level exemptions are ignored if ` +
+	`your organization sets optConfig.disableRepoOverride.
 `
 
 // OrgConfig is the org-level config definition for Outside Collaborators
@@ -79,9 +80,10 @@ type OrgConfig struct {
 	// access, default false.
 	AdminAllowed bool `json:"adminAllowed"`
 
-	// Exemptions is a list of user-repo-access pairings to exempt.
-	// Exemptions are only defined at the org level because they should be made
-	// obvious to org security managers.
+	// Exemptions is a list of user-repo-access pairings to exempt. The Repo
+	// field of each exemption is a glob matched against the repository name.
+	// Exemptions may also be defined at the repo level (see RepoConfig),
+	// unless the org sets optConfig.disableRepoOverride.
 	Exemptions []*OutsideExemption `json:"exemptions"`
 }
 
@@ -99,6 +101,14 @@ type RepoConfig struct {
 
 	// AdminAllowed overrides the same setting in org-level, only if present.
 	AdminAllowed *bool `json:"adminAllowed"`
+
+	// Exemptions is a list of user-access pairings to exempt for this
+	// repository. These are added to any org-level exemptions; they cannot
+	// remove org-level exemptions. The Repo field of each exemption may be
+	// omitted, in which case it applies to this repository, or set to a glob
+	// matched against the repository name. Repo-level exemptions are ignored
+	// when the org sets optConfig.disableRepoOverride.
+	Exemptions []*OutsideExemption `json:"exemptions"`
 }
 
 type mergedConfig struct {
@@ -420,6 +430,18 @@ func mergeInRepoConfig(mc *mergedConfig, rc *RepoConfig, repo string) *mergedCon
 	}
 	if rc.AdminAllowed != nil {
 		mc.AdminAllowed = *rc.AdminAllowed
+	}
+	for _, e := range rc.Exemptions {
+		if e == nil {
+			continue
+		}
+		// Copy the exemption so defaulting an empty Repo to the current
+		// repository does not mutate the parsed config.
+		exemption := *e
+		if exemption.Repo == "" {
+			exemption.Repo = repo
+		}
+		mc.Exemptions = append(mc.Exemptions, &exemption)
 	}
 	return mc
 }
