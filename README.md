@@ -373,6 +373,20 @@ have either administrator(default) or push(optional) access to the
 repository. Only organization members should have this access, as otherwise
 untrusted members can change admin level settings and commit malicious code.
 
+Individual outside collaborators can be exempted with `exemptions` in the
+organization-level config (where each entry's `repo` is a glob matched against
+the repository name), in the per-repository config in the organization's
+`.allstar` repository, or in the repository's own config. Repository-level
+exemptions are added to org-level ones and are ignored if the organization
+sets `optConfig.disableRepoOverride`. In a repository-level config, `repo` may
+be omitted to apply the exemption to that repository:
+
+```yaml
+exemptions:
+  - user: alice
+    push: true
+```
+
 ### SECURITY.md
 
 This policy's config file is named `security.yaml`, and the [config definitions

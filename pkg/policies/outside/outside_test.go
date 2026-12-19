@@ -132,6 +132,63 @@ func TestConfigPrecedence(t *testing.T) {
 				AdminAllowed: true,
 			},
 		},
+		{
+			Name: "RepoExemptionsAddedToOrg",
+			Org: OrgConfig{
+				Action: "issue",
+				Exemptions: []*OutsideExemption{
+					{User: "alice", Repo: "thisrepo", Push: true},
+				},
+			},
+			OrgRepo: RepoConfig{
+				Exemptions: []*OutsideExemption{
+					{User: "bob", Push: true},
+				},
+			},
+			Repo: RepoConfig{
+				Exemptions: []*OutsideExemption{
+					{User: "carol", Admin: true},
+					{User: "dave", Repo: "this*", Push: true},
+				},
+			},
+			ExpAction: "issue",
+			Exp: mergedConfig{
+				Action: "issue",
+				Exemptions: []*OutsideExemption{
+					{User: "alice", Repo: "thisrepo", Push: true},
+					// Empty Repo defaults to the current repository.
+					{User: "bob", Repo: "thisrepo", Push: true},
+					{User: "carol", Repo: "thisrepo", Admin: true},
+					{User: "dave", Repo: "this*", Push: true},
+				},
+			},
+		},
+		{
+			Name: "RepoExemptionsDisallowed",
+			Org: OrgConfig{
+				OptConfig: config.OrgOptConfig{
+					DisableRepoOverride: true,
+				},
+				Action: "issue",
+			},
+			OrgRepo: RepoConfig{
+				Exemptions: []*OutsideExemption{
+					{User: "bob", Push: true},
+				},
+			},
+			Repo: RepoConfig{
+				Exemptions: []*OutsideExemption{
+					{User: "carol", Admin: true},
+				},
+			},
+			ExpAction: "issue",
+			Exp: mergedConfig{
+				Action: "issue",
+				Exemptions: []*OutsideExemption{
+					{User: "bob", Repo: "thisrepo", Push: true},
+				},
+			},
+		},
 	}
 
 	for _, test := range tests {
@@ -360,6 +417,39 @@ func TestCheck(t *testing.T) {
 				},
 			},
 			Repo: RepoConfig{},
+			Users: []*github.User{
+				{
+					Login:       &alice,
+					Permissions: &github.RepositoryPermissions{Push: github.Ptr(true), Admin: github.Ptr(true)},
+				},
+			},
+			cofigEnabled: true,
+			Exp: policydef.Result{
+				Enabled:    true,
+				Pass:       true,
+				NotifyText: "",
+				Details: details{
+					OutsideAdminCount: 0,
+					OutsideAdmins:     nil,
+				},
+			},
+		},
+		{
+			Name: "Repo-level exemption allows admin",
+			Org: OrgConfig{
+				OptConfig: config.OrgOptConfig{
+					OptOutStrategy: true,
+				},
+			},
+			Repo: RepoConfig{
+				Exemptions: []*OutsideExemption{
+					{
+						User:  alice,
+						Push:  true,
+						Admin: true,
+					},
+				},
+			},
 			Users: []*github.User{
 				{
 					Login:       &alice,
