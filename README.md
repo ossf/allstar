@@ -311,12 +311,36 @@ Two settings are available to configure the issue action:
 
 ## **Policies**
 
-Similar to the Allstar app enable configuration, all policies are enabled and
-configured with a yaml file in either the organization's `.allstar` repository,
-or the repository's `.allstar` directory. As with the app, policies are opt-in
-by default, also the default `log` action won't produce visible results. A
-simple way to enable all policies is to create a yaml file for each policy with
-the contents:
+Enable Allstar for the repository in `allstar.yaml` first. Each policy has
+its own YAML file. Put policy options alongside `action`, at the top level.
+Only the repository selection settings go under `optConfig`.
+
+For example, to open an issue when the `api` or `web` repository lacks a
+CODEOWNERS file, put this in `codeowners.yaml` at the root of the
+organization's `.allstar` repository.
+
+```yaml
+optConfig:
+  optInRepos:
+    - api
+    - web
+action: issue
+requireCODEOWNERS: true
+```
+
+To opt in a single repository instead, use `.allstar/codeowners.yaml`
+in that repository when the organization allows overrides.
+
+```yaml
+optConfig:
+  optIn: true
+action: issue
+requireCODEOWNERS: true
+```
+
+Policies default to opt-in and `action: log`. To report violations across
+all repositories where Allstar runs, start with this organization-level
+configuration for each policy that uses `optConfig`.
 
 ```yaml
 optConfig:
@@ -324,7 +348,29 @@ optConfig:
 action: issue
 ```
 
-The details of how the `fix` action works for each policy is detailed below. If omitted below, the `fix` action is not applicable.
+Under `optConfig`, use `optOutRepos` for a list of exceptions, or exclude
+whole categories with `optOutPrivateRepos`, `optOutPublicRepos`,
+`optOutArchivedRepos` or `optOutForkedRepos`. A repository can then set
+`optOut: true` under `optConfig`. The organization can prevent repository
+overrides with `disableRepoOverride: true` under `optConfig`.
+
+The table lists additional top-level keys. The GitHub Actions policy
+selects repositories through its own rule groups instead of `optConfig`.
+
+| Policy file | Additional options |
+| - | - |
+| `branch_protection.yaml` | `enforceDefault`, `enforceBranches`, `requireApproval`, `approvalCount`, `requireCodeOwnerReviews`, `dismissStale`, `blockForce`, `enforceOnAdmins`, `requireUpToDateBranch`, `requireStatusChecks`, `requireSignedCommits` |
+| `binary_artifacts.yaml` | `ignoreFiles` (organization-wide list of file names), `ignorePaths` (repository-specific list of exact paths) |
+| `codeowners.yaml` | `requireCODEOWNERS` (defaults to `false`, which checks existing files only) |
+| `outside.yaml` | `pushAllowed`, `adminAllowed`, `exemptions` (organization only) |
+| `security.yaml` | None |
+| `secret_scanning.yaml` | None |
+| `dangerous_workflow.yaml` | `branchList` (comma-separated string) |
+| `scorecard.yaml` | `checks`, `threshold`, `upload` (see the [SARIF example](#sarif-upload)) |
+| `actions.yaml` | `groups` (organization only) |
+| `admin.yaml` | `ownerlessAllowed`, `userAdminsAllowed`, `maxNumberUserAdmins`, `teamAdminsAllowed`, `maxNumberAdminTeams`, `exemptions` (organization only) |
+
+The sections below describe the `fix` action for policies that support it.
 
 ### Branch Protection
 
