@@ -35,6 +35,14 @@ to create a new app.
 > repository permission set to **Read & write**. This is required for uploading
 > SARIF results to the Code Scanning API.
 
+> **Note:** If you plan to use the `fix` action of the Branch Protection policy,
+> your GitHub App also needs the **Administration** repository permission set to
+> **Read & write**. Allstar calls GitHub's [update branch
+> protection](https://docs.github.com/en/rest/branches/branch-protection#update-branch-protection)
+> API to apply the fix, and that endpoint requires this permission. Secret
+> Scanning's `fix` action also needs administration permission, see the
+> [Secret Scanning policy](README.md#secret-scanning).
+
 > **Note:** As Allstar is developed, it may evolve the permissions needed or start
 > listening for webhooks, please follow along development in this repo.
 
