@@ -844,3 +844,49 @@ func TestEnforceAllContinuesAfterListingError(t *testing.T) {
 		})
 	}
 }
+
+//nolint:paralleltest // Replaces the package-level policy mock.
+func TestRunPoliciesUnknownPolicy(t *testing.T) {
+	oldPolicies := policiesGetPolicies
+	t.Cleanup(func() { policiesGetPolicies = oldPolicies })
+	policiesGetPolicies = func() []policydef.Policy {
+		return []policydef.Policy{pol{}}
+	}
+
+	results, err := runPoliciesReal(context.Background(), nil, "owner", "repo", true, "unknown")
+	if err == nil || !strings.Contains(err.Error(), "unknown policy") {
+		t.Fatalf("Expected unknown policy error, got %v", err)
+	}
+	if results != nil {
+		t.Errorf("Expected nil results, got %v", results)
+	}
+}
+
+//nolint:paralleltest // Replaces package-level policy and GitHub mocks.
+func TestEnforceAllUnknownPolicy(t *testing.T) {
+	oldPolicies := policiesGetPolicies
+	oldGetAppInstallations := getAppInstallations
+	t.Cleanup(func() {
+		policiesGetPolicies = oldPolicies
+		getAppInstallations = oldGetAppInstallations
+	})
+	policiesGetPolicies = func() []policydef.Policy {
+		return []policydef.Policy{pol{}}
+	}
+	installationsCalled := false
+	getAppInstallations = func(ctx context.Context, ac *github.Client) ([]*github.Installation, error) {
+		installationsCalled = true
+		return nil, nil
+	}
+
+	results, err := EnforceAll(context.Background(), &MockGhClients{}, "unknown", "")
+	if err == nil || !strings.Contains(err.Error(), "unknown policy") {
+		t.Fatalf("Expected unknown policy error, got %v", err)
+	}
+	if results != nil {
+		t.Errorf("Expected nil results, got %v", results)
+	}
+	if installationsCalled {
+		t.Errorf("Expected unknown policy to fail before listing installations")
+	}
+}

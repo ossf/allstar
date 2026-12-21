@@ -64,6 +64,11 @@ var (
 func EnforceAll(ctx context.Context, ghc ghclients.GhClientsInterface,
 	specificPolicyArg, specificRepoArg string,
 ) (EnforceAllResults, error) {
+	// Validate the requested policy once up front so an unknown name fails
+	// before any installation or repo API calls are made.
+	if _, err := selectPolicies(specificPolicyArg); err != nil {
+		return nil, err
+	}
 	var repoCount int
 	enforceAllResults := make(EnforceAllResults)
 	ac, err := ghc.Get(0)
@@ -321,6 +326,25 @@ func EnforceJob(ctx context.Context, ghc *ghclients.GHClients, d time.Duration,
 	}
 }
 
+var errUnknownPolicy = errors.New("unknown policy")
+
+func selectPolicies(specificPolicyArg string) ([]policydef.Policy, error) {
+	ps := policiesGetPolicies()
+	if specificPolicyArg == "" {
+		return ps, nil
+	}
+	var found policydef.Policy
+	for _, p := range ps {
+		if p.Name() == specificPolicyArg {
+			found = p
+		}
+	}
+	if found == nil {
+		return nil, fmt.Errorf("%w %q", errUnknownPolicy, specificPolicyArg)
+	}
+	return []policydef.Policy{found}, nil
+}
+
 // runPoliciesReal enforces policies on the provided repo. It is meant to be called
 // from either jobs, webhooks, or delayed checks. TODO: implement concurrency
 // check to only run a single instance per repo at a time.
@@ -328,17 +352,9 @@ func runPoliciesReal(ctx context.Context, c *github.Client, owner, repo string, 
 	specificPolicyArg string,
 ) (EnforceRepoResults, error) {
 	enforceResults := make(EnforceRepoResults)
-	ps := policiesGetPolicies()
-	if specificPolicyArg != "" {
-		var found policydef.Policy
-		for _, p := range ps {
-			policyName := p.Name()
-			if policyName == specificPolicyArg {
-				found = p
-			}
-		}
-		ps = make([]policydef.Policy, 1)
-		ps[0] = found
+	ps, err := selectPolicies(specificPolicyArg)
+	if err != nil {
+		return nil, err
 	}
 
 	defer scorecard.Close(fmt.Sprintf("%s/%s", owner, repo))
