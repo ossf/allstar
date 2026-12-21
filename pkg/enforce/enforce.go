@@ -64,6 +64,11 @@ var (
 func EnforceAll(ctx context.Context, ghc ghclients.GhClientsInterface,
 	specificPolicyArg, specificRepoArg string,
 ) (EnforceAllResults, error) {
+	// Validate the requested policy once up front so an unknown name fails
+	// before any installation or repo API calls are made.
+	if _, err := selectPolicies(specificPolicyArg); err != nil {
+		return nil, err
+	}
 	var repoCount int
 	enforceAllResults := make(EnforceAllResults)
 	ac, err := ghc.Get(0)
