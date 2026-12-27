@@ -43,7 +43,7 @@ var PrivateKey = initialConfig.PrivateKey
 // https://docs.github.com/en/developers/apps/building-github-apps/authenticating-with-github-apps
 // The secret is retrieved with gocloud.dev/runtimevar, unless it is set to the
 // literal "direct", in which case the key is read from the
-// ALLSTAR_PRIVATE_KEY environment variable (falling back to PRIVATE_KEY). 
+// ALLSTAR_PRIVATE_KEY environment variable (falling back to PRIVATE_KEY).
 // "direct" is the default because it is the only backend
 // that works without the operator first provisioning external infrastructure.
 const setKeySecret = "direct"
