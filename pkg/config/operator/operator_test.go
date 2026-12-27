@@ -51,28 +51,28 @@ func TestValidate(t *testing.T) {
 		WantErr    bool
 		// WantErrContains is the env var name the message must name, so the
 		// operator knows what to set.
-		WantErrContains string
+		WantErrContains []string
 	}{
 		{
 			Name:            "NothingConfigured",
 			AppID:           0,
 			KeySecret:       "direct",
 			WantErr:         true,
-			WantErrContains: "APP_ID",
+			WantErrContains: []string{"ALLSTAR_APP_ID"},
 		},
 		{
 			Name:            "MissingAppID",
 			AppID:           0,
 			KeySecret:       "awssecretsmanager://allstar-private-key",
 			WantErr:         true,
-			WantErrContains: "APP_ID",
+			WantErrContains: []string{"ALLSTAR_APP_ID"},
 		},
 		{
 			Name:            "DirectWithoutPrivateKey",
 			AppID:           123,
 			KeySecret:       "direct",
 			WantErr:         true,
-			WantErrContains: "PRIVATE_KEY",
+			WantErrContains: []string{"ALLSTAR_KEY_SECRET", "ALLSTAR_PRIVATE_KEY"},
 		},
 		{
 			Name:       "DirectWithPrivateKey",
@@ -105,9 +105,11 @@ func TestValidate(t *testing.T) {
 				if err == nil {
 					t.Fatal("Validate() = nil, want error")
 				}
-				if !strings.Contains(err.Error(), test.WantErrContains) {
-					t.Errorf("Validate() error = %q, want it to name %q",
-						err.Error(), test.WantErrContains)
+				for _, want := range test.WantErrContains {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("Validate() error = %q, want it to name %q",
+							err.Error(), want)
+					}
 				}
 				return
 			}
@@ -161,14 +163,14 @@ func TestInitialConfigEnvironment(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), executable, "-test.run=^TestInitialConfigEnvironment$")
 	cmd.Env = append(os.Environ(),
 		"ALLSTAR_TEST_OPERATOR_STARTUP=1",
-		"APP_ID=123",
-		"PRIVATE_KEY=test-private-key",
-		"KEY_SECRET=direct",
+		"ALLSTAR_APP_ID=123",
+		"ALLSTAR_PRIVATE_KEY=test-private-key",
+		"ALLSTAR_KEY_SECRET=direct",
 		"ALLSTAR_GHE_URL=https://github.example.test",
-		"DO_NOTHING_ON_OPT_OUT=true",
+		"ALLSTAR_DO_NOTHING_ON_OPT_OUT=true",
 		"ALLSTAR_LOG_LEVEL=debug",
-		"GITHUB_ALLOWED_ORGS=org-a,org-b",
-		"NOTICE_PING_DURATION_HOURS=12",
+		"ALLSTAR_GITHUB_ALLOWED_ORGS=org-a,org-b",
+		"ALLSTAR_NOTICE_PING_DURATION_HOURS=12",
 		"ALLSTAR_NUM_WORKERS=3",
 	)
 	if output, err := cmd.CombinedOutput(); err != nil {
@@ -351,6 +353,144 @@ func TestReadConfig(t *testing.T) {
 			}
 			if diff := cmp.Diff(test.ExpOperatorAllowlist, cfg.AllowedOrganizations); diff != "" {
 				t.Errorf("Unexpected results. (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+//nolint:paralleltest // Changes zerolog's global log level.
+func TestReadConfigEnvPrecedence(t *testing.T) {
+	tests := []struct {
+		name string
+		env  map[string]string
+		want operatorConfig
+	}{
+		{
+			name: "PrefixedVarsOnly",
+			env: map[string]string{
+				"ALLSTAR_APP_ID":                     "456",
+				"ALLSTAR_PRIVATE_KEY":                "prefixed-key",
+				"ALLSTAR_KEY_SECRET":                 "gcpsecretmanager://prefixed",
+				"ALLSTAR_GHE_URL":                    "https://ghe.example.test",
+				"ALLSTAR_DO_NOTHING_ON_OPT_OUT":      "true",
+				"ALLSTAR_LOG_LEVEL":                  "debug",
+				"ALLSTAR_NOTICE_PING_DURATION_HOURS": "12",
+				"ALLSTAR_GITHUB_ALLOWED_ORGS":        "org-a,org-b",
+				"ALLSTAR_NUM_WORKERS":                "7",
+			},
+			want: operatorConfig{
+				AppID:                456,
+				PrivateKey:           "prefixed-key",
+				KeySecret:            "gcpsecretmanager://prefixed",
+				GitHubEnterpriseUrl:  "https://ghe.example.test",
+				DoNothingOnOptOut:    true,
+				LogLevel:             zerolog.DebugLevel,
+				NoticePingDuration:   12 * time.Hour,
+				AllowedOrganizations: []string{"org-a", "org-b"},
+				NumWorkers:           7,
+			},
+		},
+		{
+			name: "LegacyFallbackWhenPrefixedUnset",
+			env: map[string]string{
+				"APP_ID":                     "123",
+				"PRIVATE_KEY":                "legacy-key",
+				"KEY_SECRET":                 "gcpsecretmanager://legacy",
+				"DO_NOTHING_ON_OPT_OUT":      "true",
+				"NOTICE_PING_DURATION_HOURS": "48",
+				"GITHUB_ALLOWED_ORGS":        "legacy-org",
+			},
+			want: operatorConfig{
+				AppID:                123,
+				PrivateKey:           "legacy-key",
+				KeySecret:            "gcpsecretmanager://legacy",
+				DoNothingOnOptOut:    true,
+				LogLevel:             setLogLevel,
+				NoticePingDuration:   48 * time.Hour,
+				AllowedOrganizations: []string{"legacy-org"},
+				NumWorkers:           setNumWorkers,
+			},
+		},
+		{
+			name: "LegacyFallbackWhenPrefixedEmpty",
+			env: map[string]string{
+				"ALLSTAR_APP_ID":                     "",
+				"APP_ID":                             "123",
+				"ALLSTAR_PRIVATE_KEY":                "",
+				"PRIVATE_KEY":                        "legacy-key",
+				"ALLSTAR_KEY_SECRET":                 "",
+				"KEY_SECRET":                         "gcpsecretmanager://legacy",
+				"ALLSTAR_DO_NOTHING_ON_OPT_OUT":      "",
+				"DO_NOTHING_ON_OPT_OUT":              "true",
+				"ALLSTAR_NOTICE_PING_DURATION_HOURS": "",
+				"NOTICE_PING_DURATION_HOURS":         "48",
+				"ALLSTAR_GITHUB_ALLOWED_ORGS":        "",
+				"GITHUB_ALLOWED_ORGS":                "legacy-org",
+			},
+			want: operatorConfig{
+				AppID:                123,
+				PrivateKey:           "legacy-key",
+				KeySecret:            "gcpsecretmanager://legacy",
+				DoNothingOnOptOut:    true,
+				LogLevel:             setLogLevel,
+				NoticePingDuration:   48 * time.Hour,
+				AllowedOrganizations: []string{"legacy-org"},
+				NumWorkers:           setNumWorkers,
+			},
+		},
+		{
+			name: "PrefixedOverridesLegacy",
+			env: map[string]string{
+				"ALLSTAR_APP_ID":                     "456",
+				"APP_ID":                             "123",
+				"ALLSTAR_PRIVATE_KEY":                "prefixed-key",
+				"PRIVATE_KEY":                        "legacy-key",
+				"ALLSTAR_KEY_SECRET":                 "direct",
+				"KEY_SECRET":                         "gcpsecretmanager://legacy",
+				"ALLSTAR_DO_NOTHING_ON_OPT_OUT":      "false",
+				"DO_NOTHING_ON_OPT_OUT":              "true",
+				"ALLSTAR_NOTICE_PING_DURATION_HOURS": "6",
+				"NOTICE_PING_DURATION_HOURS":         "48",
+				"ALLSTAR_GITHUB_ALLOWED_ORGS":        "new-org",
+				"GITHUB_ALLOWED_ORGS":                "legacy-org",
+			},
+			want: operatorConfig{
+				AppID:                456,
+				PrivateKey:           "prefixed-key",
+				KeySecret:            "direct",
+				DoNothingOnOptOut:    false,
+				LogLevel:             setLogLevel,
+				NoticePingDuration:   6 * time.Hour,
+				AllowedOrganizations: []string{"new-org"},
+				NumWorkers:           setNumWorkers,
+			},
+		},
+		{
+			name: "InvalidPrefixedDoesNotFallbackToLegacy",
+			env: map[string]string{
+				"ALLSTAR_APP_ID":                     "notint",
+				"APP_ID":                             "123",
+				"ALLSTAR_DO_NOTHING_ON_OPT_OUT":      "not-bool",
+				"DO_NOTHING_ON_OPT_OUT":              "true",
+				"ALLSTAR_NOTICE_PING_DURATION_HOURS": "notint",
+				"NOTICE_PING_DURATION_HOURS":         "48",
+			},
+			want: operatorConfig{
+				AppID:                setAppID,
+				KeySecret:            setKeySecret,
+				DoNothingOnOptOut:    setDoNothingOnOptOut,
+				LogLevel:             setLogLevel,
+				NoticePingDuration:   setNoticePingDurationHrs,
+				AllowedOrganizations: []string{""},
+				NumWorkers:           setNumWorkers,
+			},
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got := readConfig(func(key string) string { return test.env[key] })
+			if diff := cmp.Diff(test.want, got); diff != "" {
+				t.Errorf("Unexpected config. (-want +got):\n%s", diff)
 			}
 		})
 	}
