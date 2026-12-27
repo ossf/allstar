@@ -42,8 +42,9 @@ var PrivateKey = initialConfig.PrivateKey
 // the App. See:
 // https://docs.github.com/en/developers/apps/building-github-apps/authenticating-with-github-apps
 // The secret is retrieved with gocloud.dev/runtimevar, unless it is set to the
-// literal "direct", in which case the key is read from the PRIVATE_KEY
-// environment variable. "direct" is the default because it is the only backend
+// literal "direct", in which case the key is read from the
+// ALLSTAR_PRIVATE_KEY environment variable (falling back to PRIVATE_KEY).
+// "direct" is the default because it is the only backend
 // that works without the operator first provisioning external infrastructure.
 const setKeySecret = "direct"
 
@@ -68,7 +69,8 @@ const AppConfigFile = "allstar.yaml"
 
 // DoNothingOnOptOut is a configuration flag indicating if allstar should do
 // nothing and skip the corresponding checks when a repository is opted out.
-// Can be configured with environment variable DO_NOTHING_ON_OPT_OUT, where
+// Can be configured with environment variable ALLSTAR_DO_NOTHING_ON_OPT_OUT
+// (falling back to DO_NOTHING_ON_OPT_OUT), where
 // the value should be a string equivalent of a bool, as accepted by
 // strconv.ParseBool.
 const setDoNothingOnOptOut = false
@@ -127,9 +129,18 @@ type operatorConfig struct {
 	NumWorkers           int
 }
 
+// getenvWithFallback returns the value of preferred when non-empty,
+// otherwise falling back to legacy for backward compatibility.
+func getenvWithFallback(getenv func(string) string, preferred, legacy string) string {
+	if value := getenv(preferred); value != "" {
+		return value
+	}
+	return getenv(legacy)
+}
+
 func readConfig(getenv func(string) string) operatorConfig {
 	var cfg operatorConfig
-	appIDs := getenv("APP_ID")
+	appIDs := getenvWithFallback(getenv, "ALLSTAR_APP_ID", "APP_ID")
 	appID, err := strconv.ParseInt(appIDs, 10, 64)
 	if err == nil {
 		cfg.AppID = appID
@@ -137,9 +148,9 @@ func readConfig(getenv func(string) string) operatorConfig {
 		cfg.AppID = setAppID
 	}
 
-	cfg.PrivateKey = getenv("PRIVATE_KEY")
+	cfg.PrivateKey = getenvWithFallback(getenv, "ALLSTAR_PRIVATE_KEY", "PRIVATE_KEY")
 
-	keySecret := getenv("KEY_SECRET")
+	keySecret := getenvWithFallback(getenv, "ALLSTAR_KEY_SECRET", "KEY_SECRET")
 	if keySecret != "" {
 		cfg.KeySecret = keySecret
 	} else {
@@ -148,7 +159,9 @@ func readConfig(getenv func(string) string) operatorConfig {
 
 	cfg.GitHubEnterpriseUrl = getenv("ALLSTAR_GHE_URL")
 
-	doNothingOnOptOutStr := getenv("DO_NOTHING_ON_OPT_OUT")
+	doNothingOnOptOutStr := getenvWithFallback(
+		getenv, "ALLSTAR_DO_NOTHING_ON_OPT_OUT", "DO_NOTHING_ON_OPT_OUT",
+	)
 	doNothingOnOptOut, err := strconv.ParseBool(doNothingOnOptOutStr)
 	if err == nil {
 		cfg.DoNothingOnOptOut = doNothingOnOptOut
@@ -165,7 +178,9 @@ func readConfig(getenv func(string) string) operatorConfig {
 	}
 	zerolog.SetGlobalLevel(cfg.LogLevel)
 
-	noticePingDurationRaw := getenv("NOTICE_PING_DURATION_HOURS")
+	noticePingDurationRaw := getenvWithFallback(
+		getenv, "ALLSTAR_NOTICE_PING_DURATION_HOURS", "NOTICE_PING_DURATION_HOURS",
+	)
 	noticePingDuration, err := strconv.ParseInt(noticePingDurationRaw, 10, 64)
 	if err == nil {
 		cfg.NoticePingDuration = (time.Duration(noticePingDuration) * time.Hour)
@@ -173,7 +188,9 @@ func readConfig(getenv func(string) string) operatorConfig {
 		cfg.NoticePingDuration = setNoticePingDurationHrs
 	}
 
-	allowedOrgs := getenv("GITHUB_ALLOWED_ORGS")
+	allowedOrgs := getenvWithFallback(
+		getenv, "ALLSTAR_GITHUB_ALLOWED_ORGS", "GITHUB_ALLOWED_ORGS",
+	)
 	cfg.AllowedOrganizations = strings.Split(allowedOrgs, ",")
 
 	nws := getenv("ALLSTAR_NUM_WORKERS")
@@ -204,15 +221,15 @@ var (
 func Validate() error {
 	if AppID == 0 {
 		return fmt.Errorf(
-			"%w: set APP_ID to the application ID of "+
+			"%w: set ALLSTAR_APP_ID to the application ID of "+
 				"the GitHub App Allstar should authenticate as; see %s",
 			errNoGitHubApp, docsURL)
 	}
 	if KeySecret == "direct" && PrivateKey == "" {
 		return fmt.Errorf(
-			"%w: KEY_SECRET is %q, so the App private "+
-				"key must be supplied in PRIVATE_KEY; alternatively set "+
-				"KEY_SECRET to a gocloud.dev runtimevar URL for your secret "+
+			"%w: ALLSTAR_KEY_SECRET is %q, so the App private "+
+				"key must be supplied in ALLSTAR_PRIVATE_KEY; alternatively set "+
+				"ALLSTAR_KEY_SECRET to a gocloud.dev runtimevar URL for your secret "+
 				"store; see %s",
 			errNoPrivateKey, KeySecret, docsURL)
 	}

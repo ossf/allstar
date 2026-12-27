@@ -45,35 +45,35 @@ instructions](https://docs.github.com/en/developers/apps/building-github-apps/au
 to create and download a private key. Also note down the App ID in the General /
 About section of your new app.
 
-Set the App ID in the `APP_ID` environment variable. Allstar has no default
-here and will refuse to start without it.
+Set the App ID in the `ALLSTAR_APP_ID` environment variable. Allstar has no
+default here and will refuse to start without it.
 
 For the private key, you have two options.
 
 **A secret store.** Upload the private key contents to any service supported by
 [Go CDK Runtime Configuration](https://gocloud.dev/howto/runtimevar/) — which
-includes a local file — and set `KEY_SECRET` to the corresponding runtimevar
-URL. For example:
+includes a local file — and set `ALLSTAR_KEY_SECRET` to the corresponding
+runtimevar URL. For example:
 
 ```shell
-export KEY_SECRET="gcpsecretmanager://projects/my-project/secrets/allstar-private-key?decoder=bytes"
+export ALLSTAR_KEY_SECRET="gcpsecretmanager://projects/my-project/secrets/allstar-private-key?decoder=bytes"
 ```
 
 Allstar registers the GCP Secret Manager driver by default. For any other
 backend, add the matching import to `pkg/ghclients/ghclients.go`, ex:
 `_ "gocloud.dev/runtimevar/awssecretsmanager"`.
 
-**The environment directly.** Set `KEY_SECRET` to exactly `direct` and put the
-key contents in `PRIVATE_KEY`. This is the default, because it is the only
-option that needs no external infrastructure, and it is what the [GitHub
-Action](github-action-installation.md) deployment uses with an encrypted
-environment secret.
+**The environment directly.** Set `ALLSTAR_KEY_SECRET` to exactly `direct` and
+put the key contents in `ALLSTAR_PRIVATE_KEY`. This is the default, because it
+is the only option that needs no external infrastructure, and it is what the
+[GitHub Action](github-action-installation.md) deployment uses with an
+encrypted environment secret.
 
-> **Warning:** supplying the key through `PRIVATE_KEY` puts it in the process
-  environment, where it is visible to anything that can read the process or a
-  crash dump. Prefer a secret store where you have one, and where you don't,
-  make sure the surrounding platform protects the variable — as GitHub Actions
-  environment secrets do.
+> **Warning:** supplying the key through `ALLSTAR_PRIVATE_KEY` puts it in the
+  process environment, where it is visible to anything that can read the
+  process or a crash dump. Prefer a secret store where you have one, and where
+  you don't, make sure the surrounding platform protects the variable — as
+  GitHub Actions environment secrets do.
 
 Both values may also be changed in `pkg/config/operator/operator.go` if you are
 building your own image, but the environment variables take precedence and are
@@ -98,9 +98,9 @@ It set two non-default options:
 
 * `ALLSTAR_NUM_WORKERS=1`, limiting Allstar to one organization or installation
   at a time (the default is 5).
-* `DO_NOTHING_ON_OPT_OUT=true`, so that opted-out repositories are skipped
-  before any policy check runs, rather than being checked and having their
-  existing Allstar issues closed.
+* `ALLSTAR_DO_NOTHING_ON_OPT_OUT=true`, so that opted-out repositories are
+  skipped before any policy check runs, rather than being checked and having
+  their existing Allstar issues closed.
 
 ### Quick start for local testing
 
@@ -109,12 +109,12 @@ To validate your setup before deploying, build and run Allstar locally:
 ```shell
 go build -o allstar ./cmd/allstar/
 
-APP_ID=<your-app-id> \
-KEY_SECRET=direct \
-PRIVATE_KEY="$(cat /path/to/private-key.pem)" \
-GITHUB_ALLOWED_ORGS=<your-org> \
+ALLSTAR_APP_ID=<your-app-id> \
+ALLSTAR_KEY_SECRET=direct \
+ALLSTAR_PRIVATE_KEY="$(cat /path/to/private-key.pem)" \
+ALLSTAR_GITHUB_ALLOWED_ORGS=<your-org> \
 ALLSTAR_LOG_LEVEL=debug \
-DO_NOTHING_ON_OPT_OUT=true \
+ALLSTAR_DO_NOTHING_ON_OPT_OUT=true \
 ./allstar -once
 ```
 
@@ -127,17 +127,21 @@ to a specific policy or repository:
 
 ## Configuration via Environment Variables
 
-Allstar supports various operator configuration options which can be set via environment variables:
+Allstar supports various operator configuration options which can be set via
+environment variables. For backward compatibility, the legacy unprefixed names
+(`APP_ID`, `PRIVATE_KEY`, `KEY_SECRET`, `DO_NOTHING_ON_OPT_OUT`,
+`NOTICE_PING_DURATION_HOURS`, and `GITHUB_ALLOWED_ORGS`) are still accepted
+when the corresponding `ALLSTAR_`-prefixed variable is unset or empty:
 
-| Name                       | Description                                                                                                                                      | Default |
-|----------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|---------|
-| APP_ID                     | The application ID of the created GitHub App. Required; Allstar exits at startup if it is unset.                                                 ||
-| PRIVATE_KEY                | The raw value of the private key for the GitHub App. Required when KEY_SECRET is "direct".                                                       ||
-| KEY_SECRET                 | A gocloud.dev runtimevar URL for a secret containing the private key, or "direct" to read the key from PRIVATE_KEY.                              | direct  |
-| ALLSTAR_GHE_URL            | The URL of the GitHub Enterprise instance to use. Leave empty to use github.com                                                                  ||
-| DO_NOTHING_ON_OPT_OUT      | Boolean flag which defines if allstar should do nothing and skip the corresponding checks when a repository is opted out.                        | false   |
-| ALLSTAR_LOG_LEVEL          | The minimum logging level that allstar should use when emitting logs. Acceptable values are: panic ; fatal ; error ; warn ; info ; debug ; trace | info    |
-| NOTICE_PING_DURATION_HOURS | The duration (in hours) to wait between pinging notice actions, such as updating a GitHub issue.                                                 | 24      |
+| Name                               | Description                                                                                                                                      | Default |
+|------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------|---------|
+| ALLSTAR_APP_ID                     | The application ID of the created GitHub App. Required; Allstar exits at startup if it is unset.                                                 ||
+| ALLSTAR_PRIVATE_KEY                | The raw value of the private key for the GitHub App. Required when ALLSTAR_KEY_SECRET is "direct".                                               ||
+| ALLSTAR_KEY_SECRET                 | A gocloud.dev runtimevar URL for a secret containing the private key, or "direct" to read the key from ALLSTAR_PRIVATE_KEY.                      | direct  |
+| ALLSTAR_GHE_URL                    | The URL of the GitHub Enterprise instance to use. Leave empty to use github.com                                                                  ||
+| ALLSTAR_DO_NOTHING_ON_OPT_OUT      | Boolean flag which defines if allstar should do nothing and skip the corresponding checks when a repository is opted out.                        | false   |
+| ALLSTAR_LOG_LEVEL                  | The minimum logging level that allstar should use when emitting logs. Acceptable values are: panic ; fatal ; error ; warn ; info ; debug ; trace | info    |
+| ALLSTAR_NOTICE_PING_DURATION_HOURS | The duration (in hours) to wait between pinging notice actions, such as updating a GitHub issue.                                                 | 24      |
 
 ## Self-hosted GitHub Enterprise specifics
 
