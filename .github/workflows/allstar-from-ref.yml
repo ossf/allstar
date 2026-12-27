@@ -54,12 +54,12 @@ jobs:
         run: mkdir "$ARTIFACT_DIR"
       - name: Run Allstar policy check
         env:
-          NOTICE_PING_DURATION_HOURS: '168'
-          DO_NOTHING_ON_OPT_OUT: 'true'
+          ALLSTAR_NOTICE_PING_DURATION_HOURS: '168'
+          ALLSTAR_DO_NOTHING_ON_OPT_OUT: 'true'
           ALLSTAR_LOG_LEVEL: info
-          KEY_SECRET: direct
-          APP_ID: ${{ vars.APP_ID }}
-          PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
+          ALLSTAR_KEY_SECRET: direct
+          ALLSTAR_APP_ID: ${{ vars.APP_ID }}
+          ALLSTAR_PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
         run: |
           ./allstar-bin -once 2> "$ARTIFACT_DIR/allstar.log" | tee "$ARTIFACT_DIR/allstar.out"
           if [ -s "$ARTIFACT_DIR/allstar.log" ]; then
