@@ -133,15 +133,15 @@ func evaluateRequireRule(ctx context.Context, c *github.Client, owner, repo stri
 
 			// Not matching
 
-			// Break if this fix is final (eg. match was close enough)
-			if fixMethod != requireRuleEvaluationFixMethodAdd {
+			// Record the first close-match fix suggestion, but keep checking remaining
+			// actions in case a later workflow satisfies the selector.
+			if fixMethod != requireRuleEvaluationFixMethodAdd && suggestedFix == nil {
 				suggestedFix = &requireRuleEvaluationFix{
 					fixMethod:               fixMethod,
 					workflowName:            a.workflowName,
 					actionName:              ra.Name,
 					actionVersionConstraint: ra.Version,
 				}
-				break
 			}
 		}
 
